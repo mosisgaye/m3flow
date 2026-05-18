@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test M3Flow Connection</title>
+</head>
+<body>
+    <h1>Test de connexion M3Flow</h1>
+    <div id="results"></div>
+    
+    <script>
+        const resultsDiv = document.getElementById('results');
+        
+        async function testConnection() {
+            resultsDiv.innerHTML = '<p>🧪 Test de connexion M3Flow en cours...</p>';
+            
+            try {
+                // Test 1: Health check
+                resultsDiv.innerHTML += '<p>🔍 Test 1: Health Check...</p>';
+                const healthResponse = await fetch('http://localhost:3001/api/v1/health', {
+                    headers: {
+                        'ngrok-skip-browser-warning': 'any'
+                    }
+                });
+                const healthData = await healthResponse.json();
+                resultsDiv.innerHTML += `<p>✅ Backend Health: ${JSON.stringify(healthData)}</p>`;
+                
+                // Test 2: CSRF Token
+                resultsDiv.innerHTML += '<p>🔑 Test 2: CSRF Token...</p>';
+                const csrfResponse = await fetch('http://localhost:3001/api/v1/auth/csrf-token', {
+                    credentials: 'include',
+                    headers: {
+                        'ngrok-skip-browser-warning': 'any'
+                    }
+                });
+                const csrfData = await csrfResponse.json();
+                resultsDiv.innerHTML += `<p>✅ CSRF Token obtenu: ${csrfData.csrfToken.substring(0, 10)}...</p>`;
+                
+                // Test 3: Login attempt
+                resultsDiv.innerHTML += '<p>🔐 Test 3: Tentative de connexion...</p>';
+                const loginResponse = await fetch('http://localhost:3001/api/v1/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-csrf-token': csrfData.csrfToken,
+                        'ngrok-skip-browser-warning': 'any'
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        email: 'demo@m3flow.com',
+                        password: 'Demo123456'
+                    })
+                });
+                
+                if (loginResponse.ok) {
+                    const loginData = await loginResponse.json();
+                    resultsDiv.innerHTML += `<p>✅ Connexion réussie ! User: ${loginData.user.email}</p>`;
+                    resultsDiv.innerHTML += `<p>🎯 Token JWT reçu: ${loginData.accessToken.substring(0, 20)}...</p>`;
+                } else {
+                    const errorText = await loginResponse.text();
+                    resultsDiv.innerHTML += `<p>❌ Échec de connexion: ${loginResponse.status} - ${errorText}</p>`;
+                }
+                
+                resultsDiv.innerHTML += '<hr><p><strong>🎉 Tests terminés ! Vous pouvez maintenant utiliser M3Flow sur http://localhost:8080</strong></p>';
+                
+            } catch (error) {
+                resultsDiv.innerHTML += `<p>❌ Erreur de réseau: ${error.message}</p>`;
+                console.error('Error details:', error);
+            }
+        }
+        
+        testConnection();
+    </script>
+</body>
+</html>

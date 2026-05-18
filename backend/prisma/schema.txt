@@ -1,0 +1,1279 @@
+// schema.prisma mise à jour avec module conversation
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL") 
+}
+
+model User {
+  id                       String               @id @default(uuid())
+  aud                      String?
+  role                     String?
+  email                    String?              @unique
+  encryptedPassword        String?
+  emailConfirmedAt         DateTime?
+  invitedAt                DateTime?
+  confirmationToken        String?
+  confirmationSentAt       DateTime?
+  recoveryToken            String?
+  recoverySentAt           DateTime?
+  emailChangeTokenNew      String?
+  emailChange              String?
+  emailChangeSentAt        DateTime?
+  lastSignInAt             DateTime?
+  rawAppMetaData           Json?
+  rawUserMetaData          Json?
+  isSuperAdmin             Boolean?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+  phone                    String?              @unique
+  phoneConfirmedAt         DateTime?
+  phoneChange              String?
+  phoneChangeToken         String?
+  phoneChangeSentAt        DateTime?
+  confirmedAt              DateTime?
+  emailChangeTokenCurrent  String?
+  emailChangeConfirmStatus Int?                 @default(0)
+  bannedUntil              DateTime?
+  reauthenticationToken    String?
+  reauthenticationSentAt   DateTime?
+  isSsoUser                Boolean              @default(false)
+  deletedAt                DateTime?
+  isAnonymous              Boolean              @default(false)
+  failedLoginAttempts      Int                  @default(0)
+  lockedUntil              DateTime?
+  lastFailedLoginAt        DateTime?
+  organizationId           String?
+  defaultWorkspaceId       String?              // Ajouté pour le module conversation
+  agents                   Agent[]
+  dashboards               Dashboard[]
+  datasets                 Dataset[]
+  createdDocuments         Document[]           @relation("DocumentCreator")
+  sharedDocuments          DocumentShare[]      @relation("SharedByRelation")
+  receivedDocuments        DocumentShare[]      @relation("SharedWithRelation")
+  createdDocumentVersions  DocumentVersion[]    @relation("DocumentVersionCreator")
+  documentAnnotations      DocumentAnnotation[] @relation("AnnotationCreator")
+  documentComments         DocumentComment[]    @relation("CommentCreator")
+  eventsCreated            Event[]              @relation("EventCreator")
+  eventParticipants        EventParticipant[]
+  createdFolders           Folder[]             @relation("FolderCreator")
+  identities               Identity[]
+  knowledgeSources         KnowledgeSource[]
+  messages                 Message[]
+  mfaFactors               MfaFactor[]
+  notifications            Notification[]
+  profile                  Profile?
+  promptTemplates          PromptTemplate[]
+  ragQueries               RagQuery[]
+  ragSessions              RagSession[]
+  refreshTokens            RefreshToken[]
+  scheduledReports         ScheduledReport[]
+  sessions                 Session[]
+  ticketsAssigned          Ticket[]             @relation("TicketAssignee")
+  ticketsCreated           Ticket[]             @relation("TicketCreator")
+  organization             Organization?        @relation(fields: [organizationId], references: [id])
+  visualizations           Visualization[]
+  sentInvitations          Invitation[]
+  createdWorkflows         Workflow[]           @relation("WorkflowCreator")
+  createdWorkflowRuns      WorkflowRun[]        @relation("WorkflowRunCreator")
+  
+  // Relations pour module conversation
+  ownedWorkspaces         Workspace[]           @relation("WorkspaceOwner")
+  workspaceMemberships    WorkspaceMember[]
+  agentProfile            AgentProfile?
+  conversationMessages    ConversationMessage[] @relation("UserConversationMessages")
+  voiceCallParticipants   VoiceCallParticipant[]
+  defaultWorkspace        Workspace?            @relation("DefaultWorkspace", fields: [defaultWorkspaceId], references: [id])
+  createdKnowledgeSources ChatKnowledgeSource[] @relation("KnowledgeSourceCreator")
+  phoneNumbers            ChatPhoneNumber[]
+  webhooksCreated         ChatWebhook[]
+  secretsCreated          ChatSecret[]
+}
+
+model Session {
+  id          String    @id @default(uuid())
+  userId      String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  factorId    String?
+  aal         String?
+  notAfter    DateTime?
+  refreshedAt DateTime?
+  userAgent   String?
+  ip          String?
+  tag         String?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Identity {
+  id           String    @id @default(uuid())
+  providerId   String
+  userId       String
+  identityData Json
+  provider     String
+  lastSignInAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  email        String?   @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model MfaFactor {
+  id                 String    @id @default(uuid())
+  userId             String
+  friendlyName       String?
+  factorType         String
+  status             String
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  secret             String?
+  phone              String?
+  lastChallengedAt   DateTime?
+  webAuthnCredential Json?
+  webAuthnAaguid     String?
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Profile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  firstName   String?  @db.VarChar(100)
+  lastName    String?  @db.VarChar(100)
+  avatarUrl   String?
+  jobTitle    String?  @db.VarChar(100)
+  department  String?  @db.VarChar(100)
+  preferences Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Document {
+  id             String            @id @default(uuid())
+  organizationId String
+  title          String            @db.VarChar(255)
+  description    String?
+  content        String?
+  storageUrl     String?
+  mimeType       String?
+  size           Int?
+  createdBy      String
+  tags           String[]
+  category       String?
+  isFavorite     Boolean           @default(false)
+  isArchived     Boolean           @default(false)
+  viewCount      Int               @default(0)
+  lastViewedAt   DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  folderId       String?
+  creator        User              @relation("DocumentCreator", fields: [createdBy], references: [id])
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  folder         Folder?           @relation(fields: [folderId], references: [id])
+  chunks         DocumentChunk[]
+  shares         DocumentShare[]
+  versions       DocumentVersion[]
+  annotations    DocumentAnnotation[]
+  comments       DocumentComment[]
+  workflowTriggers WorkflowTrigger[] @relation("DocumentTrigger")
+}
+
+model DocumentVersion {
+  id                String   @id @default(uuid())
+  documentId        String
+  version           Int
+  content           String?
+  storageUrl        String?
+  mimeType          String?
+  size              Int?
+  createdBy         String
+  changeDescription String?
+  createdAt         DateTime @default(now())
+  creator           User     @relation("DocumentVersionCreator", fields: [createdBy], references: [id])
+  document          Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model DocumentChunk {
+  id          String     @id @default(uuid())
+  documentId  String
+  chunkIndex  Int
+  content     String
+  tokenCount  Int
+  embeddingId String?
+  metadata    Json?
+  createdAt   DateTime   @default(now())
+  document    Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  embedding   Embedding?
+}
+
+model Folder {
+  id             String       @id @default(uuid())
+  organizationId String
+  parentFolderId String?
+  name           String       @db.VarChar(255)
+  description    String?
+  color          String?
+  icon           String?
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  creator        User         @relation("FolderCreator", fields: [createdBy], references: [id])
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  parentFolder   Folder?      @relation("FolderHierarchy", fields: [parentFolderId], references: [id])
+  subFolders     Folder[]     @relation("FolderHierarchy")
+  documents      Document[]
+}
+
+model DocumentShare {
+  id           String    @id @default(uuid())
+  documentId   String
+  sharedById   String
+  sharedWithId String?
+  sharedEmail  String?
+  permission   String    @default("view")
+  accessToken  String?
+  expiresAt    DateTime?
+  isActive     Boolean   @default(true)
+  isNotified   Boolean   @default(false)
+  viewCount    Int       @default(0)
+  lastViewedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  document     Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sharedBy     User      @relation("SharedByRelation", fields: [sharedById], references: [id])
+  sharedWith   User?     @relation("SharedWithRelation", fields: [sharedWithId], references: [id])
+}
+
+model Dataset {
+  id               String          @id @default(uuid())
+  organizationId   String
+  uploaderId       String
+  name             String          @db.VarChar(255)
+  description      String?
+  fileId           String?
+  fileType         String
+  rowCount         Int?
+  columnCount      Int?
+  schema           Json?
+  sampleData       Json?
+  processingStatus String          @default("pending")
+  errorMessage     String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  organization     Organization    @relation(fields: [organizationId], references: [id])
+  uploader         User            @relation(fields: [uploaderId], references: [id])
+  visualizations   Visualization[]
+}
+
+model Visualization {
+  id               String            @id @default(uuid())
+  organizationId   String
+  creatorId        String
+  datasetId        String?
+  name             String            @db.VarChar(255)
+  description      String?
+  type             String
+  config           Json
+  queryDefinition  Json?
+  isPublic         Boolean           @default(false)
+  lastGenerated    DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  scheduledReports ScheduledReport[]
+  creator          User              @relation(fields: [creatorId], references: [id])
+  dataset          Dataset?          @relation(fields: [datasetId], references: [id])
+  organization     Organization      @relation(fields: [organizationId], references: [id])
+}
+
+model Dashboard {
+  id               String            @id @default(uuid())
+  organizationId   String
+  creatorId        String
+  name             String            @db.VarChar(255)
+  description      String?
+  layout           Json?
+  isPublic         Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  creator          User              @relation(fields: [creatorId], references: [id])
+  organization     Organization      @relation(fields: [organizationId], references: [id])
+  scheduledReports ScheduledReport[]
+}
+
+model ScheduledReport {
+  id              String         @id @default(uuid())
+  organizationId  String
+  creatorId       String
+  dashboardId     String?
+  visualizationId String?
+  name            String         @db.VarChar(255)
+  description     String?
+  schedule        String
+  format          String
+  recipients      Json
+  isActive        Boolean        @default(true)
+  lastRun         DateTime?
+  nextRun         DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  creator         User           @relation(fields: [creatorId], references: [id])
+  dashboard       Dashboard?     @relation(fields: [dashboardId], references: [id])
+  organization    Organization   @relation(fields: [organizationId], references: [id])
+  visualization   Visualization? @relation(fields: [visualizationId], references: [id])
+}
+
+model Ticket {
+  id             String         @id @default(uuid())
+  organizationId String
+  createdBy      String
+  assignedTo     String?
+  title          String         @db.VarChar(255)
+  description    String
+  status         TicketStatus   @default(OPEN)
+  priority       TicketPriority @default(MEDIUM)
+  category       String?
+  dueDate        DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  assignee       User?          @relation("TicketAssignee", fields: [assignedTo], references: [id])
+  creator        User           @relation("TicketCreator", fields: [createdBy], references: [id])
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+}
+
+model Organization {
+  id                  String               @id @default(uuid())
+  name                String               @db.VarChar(255)
+  description         String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  agents              Agent[]
+  alerts              Alert[]
+  dashboards          Dashboard[]
+  datasets            Dataset[]
+  documents           Document[]
+  embeddingConfigs    EmbeddingConfig[]
+  events              Event[]
+  eventTypes          EventType[]
+  folders             Folder[]
+  integrationLogs     IntegrationLog[]
+  knowledgeSources    KnowledgeSource[]
+  notifications       Notification[]
+  organizationConfigs OrganizationConfig[]
+  promptTemplates     PromptTemplate[]
+  ragQueries          RagQuery[]
+  ragSessions         RagSession[]
+  scheduledReports    ScheduledReport[]
+  tickets             Ticket[]
+  users               User[]
+  vectorIndexes       VectorIndex[]
+  visualizations      Visualization[]
+  widgets             Widget[]
+  invitations         Invitation[] 
+  workflows           Workflow[]
+  workflowTriggers    WorkflowTrigger[]
+}
+
+model Invitation {
+  id             String   @id @default(uuid())
+  email          String
+  role           String   @default("member")
+  token          String   @unique
+  expiresAt      DateTime
+  organizationId String
+  inviterId      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inviter      User         @relation(fields: [inviterId], references: [id])
+}
+
+model Widget {
+  id             String         @id @default(uuid())
+  organizationId String
+  name           String         @db.VarChar(255)
+  settings       Json
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  conversations  Conversation[]
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+}
+
+model Conversation {
+  id        String    @id @default(uuid())
+  widgetId  String
+  visitorId String?
+  status    String
+  metadata  Json?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  agentId   String?
+  agent     Agent?    @relation(fields: [agentId], references: [id])
+  widget    Widget    @relation(fields: [widgetId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  workflowTriggers WorkflowTrigger[] @relation("ConversationTrigger")
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  senderType     String
+  content        String
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  senderId       String?
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User?        @relation(fields: [senderId], references: [id])
+}
+
+model SystemConfig {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       String?
+  description String?
+  isEncrypted Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model OrganizationConfig {
+  id             String       @id @default(uuid())
+  organizationId String
+  key            String
+  value          String?
+  description    String?
+  isEncrypted    Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, key])
+}
+
+model Log {
+  id        String   @id @default(uuid())
+  level     String
+  message   String
+  source    String
+  metadata  Json?
+  timestamp DateTime @default(now())
+}
+
+model Alert {
+  id             String        @id @default(uuid())
+  organizationId String?
+  severity       String
+  title          String        @db.VarChar(255)
+  message        String
+  status         String
+  resolvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+}
+
+model HealthCheck {
+  id           String   @id @default(uuid())
+  service      String
+  status       String
+  responseTime Int?
+  message      String?
+  lastChecked  DateTime @default(now())
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revoked   Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model IntegrationLog {
+  id              String        @id @default(uuid())
+  organizationId  String?
+  integrationType String
+  direction       String
+  endpoint        String?
+  request         Json?
+  response        Json?
+  statusCode      Int?
+  errorMessage    String?
+  durationMs      Int?
+  createdAt       DateTime      @default(now())
+  organization    Organization? @relation(fields: [organizationId], references: [id])
+}
+
+model EventType {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String       @db.VarChar(255)
+  description    String?
+  color          String?
+  icon           String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  events         Event[]
+  organization   Organization @relation(fields: [organizationId], references: [id])
+}
+
+model Event {
+  id             String             @id @default(uuid())
+  organizationId String
+  creatorId      String
+  eventTypeId    String?
+  title          String             @db.VarChar(255)
+  description    String?
+  startTime      DateTime
+  endTime        DateTime?
+  isAllDay       Boolean            @default(false)
+  location       String?
+  recurrenceRule String?
+  parentEventId  String?
+  status         String             @default("scheduled")
+  metadata       Json?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  creator        User               @relation("EventCreator", fields: [creatorId], references: [id])
+  eventType      EventType?         @relation(fields: [eventTypeId], references: [id])
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  parentEvent    Event?             @relation("EventHierarchy", fields: [parentEventId], references: [id])
+  childEvents    Event[]            @relation("EventHierarchy")
+  participants   EventParticipant[]
+  workflowTriggers WorkflowTrigger[] @relation("EventTrigger")
+}
+
+model EventParticipant {
+  id               String   @id @default(uuid())
+  eventId          String
+  userId           String?
+  email            String?
+  name             String?
+  status           String   @default("pending")
+  notificationSent Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  event            Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user             User?    @relation(fields: [userId], references: [id])
+}
+
+model Agent {
+  id             String         @id @default(uuid())
+  organizationId String
+  userId         String
+  status         String
+  settings       Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  user           User           @relation(fields: [userId], references: [id])
+  conversations  Conversation[]
+}
+
+model Notification {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  type           String
+  title          String       @db.VarChar(255)
+  message        String
+  link           String?
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  user           User         @relation(fields: [userId], references: [id])
+}
+
+model ScheduledTask {
+  id         String    @id @default(uuid())
+  name       String    @db.VarChar(255)
+  type       String
+  schedule   String
+  handler    String
+  params     Json?
+  isActive   Boolean   @default(true)
+  lastRun    DateTime?
+  nextRun    DateTime?
+  lastStatus String?
+  lastError  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Embedding {
+  id              String                @id @default(uuid())
+  vectorData      Unsupported("vector")
+  documentChunkId String?               @unique
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  modelVersion    String
+  documentChunk   DocumentChunk?        @relation(fields: [documentChunkId], references: [id], onDelete: Cascade)
+}
+
+model EmbeddingConfig {
+  id             String       @id @default(uuid())
+  organizationId String
+  modelName      String       @default("text-embedding-ada-002")
+  chunkSize      Int          @default(1000)
+  chunkOverlap   Int          @default(200)
+  dimensions     Int          @default(1536)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+}
+
+model VectorIndex {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  indexType      String
+  configuration  Json
+  status         String       @default("creating")
+  documentCount  Int          @default(0)
+  lastOptimized  DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, name])
+}
+
+model RagQuery {
+  id              String       @id @default(uuid())
+  organizationId  String
+  userId          String
+  query           String
+  processedQuery  String?
+  retrievedChunks Json?
+  llmResponse     String?
+  feedback        Int?
+  feedbackComment String?
+  executionTimeMs Int?
+  metadata        Json?
+  createdAt       DateTime     @default(now())
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  user            User         @relation(fields: [userId], references: [id])
+}
+
+model KnowledgeSource {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  sourceType     String
+  configuration  Json
+  syncStatus     String       @default("pending")
+  lastSyncedAt   DateTime?
+  syncSchedule   String?
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  creator        User         @relation(fields: [createdBy], references: [id])
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, name])
+}
+
+model PromptTemplate {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  template       String
+  variables      Json
+  category       String?
+  isDefault      Boolean      @default(false)
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  creator        User         @relation(fields: [createdBy], references: [id])
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, name])
+}
+
+model RagSession {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  title          String?
+  messages       Json
+  context        Json?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  user           User         @relation(fields: [userId], references: [id])
+}
+
+model DocumentAnnotation {
+  id         String   @id @default(uuid())
+  documentId String
+  x          Float
+  y          Float
+  text       String
+  createdBy  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  creator    User     @relation("AnnotationCreator", fields: [createdBy], references: [id])
+}
+
+model DocumentComment {
+  id             String            @id @default(uuid())
+  documentId     String
+  content        String
+  parentCommentId String?
+  createdBy      String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  document       Document          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  creator        User              @relation("CommentCreator", fields: [createdBy], references: [id])
+  parentComment  DocumentComment?  @relation("CommentReplies", fields: [parentCommentId], references: [id])
+  replies        DocumentComment[] @relation("CommentReplies")
+}
+
+// Modèles pour le système de workflow
+
+model Workflow {
+  id             String          @id @default(uuid())
+  organizationId String
+  createdBy      String
+  name           String          @db.VarChar(255)
+  description    String?
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  creator        User            @relation("WorkflowCreator", fields: [createdBy], references: [id])
+  steps          WorkflowStep[]
+  triggers       WorkflowTrigger[]
+  runs           WorkflowRun[]
+}
+
+model WorkflowStep {
+  id              String          @id @default(uuid())
+  workflowId      String
+  stepOrder       Int
+  name            String
+  actionType      String          // 'send_email', 'update_document', 'api_call', etc.
+  actionConfig    Json
+  conditionType   String?         // 'always', 'if_condition', 'switch'
+  conditionConfig Json?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  workflow        Workflow        @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  runSteps        WorkflowRunStep[]
+}
+
+model WorkflowTrigger {
+  id               String        @id @default(uuid())
+  workflowId       String
+  triggerType      String        // 'schedule', 'event', 'document', 'conversation', 'webhook'
+  triggerConfig    Json
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  organizationId   String
+  workflow         Workflow      @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  organization     Organization  @relation(fields: [organizationId], references: [id])
+  documentId       String?
+  eventId          String?
+  conversationId   String?
+  document         Document?     @relation("DocumentTrigger", fields: [documentId], references: [id])
+  event            Event?        @relation("EventTrigger", fields: [eventId], references: [id])
+  conversation     Conversation? @relation("ConversationTrigger", fields: [conversationId], references: [id])
+}
+
+model WorkflowRun {
+  id             String            @id @default(uuid())
+  workflowId     String
+  createdBy      String?
+  status         String            // 'pending', 'running', 'completed', 'failed'
+  startedAt      DateTime?
+  completedAt    DateTime?
+  triggerSource  String?
+  triggerData    Json?
+  result         Json?
+  error          String?
+  createdAt      DateTime          @default(now())
+  workflow       Workflow          @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  creator        User?             @relation("WorkflowRunCreator", fields: [createdBy], references: [id])
+  steps          WorkflowRunStep[]
+}
+
+model WorkflowRunStep {
+  id                String        @id @default(uuid())
+  workflowRunId     String
+  workflowStepId    String
+  status            String        // 'pending', 'running', 'completed', 'failed', 'skipped'
+  startedAt         DateTime?
+  completedAt       DateTime?
+  input             Json?
+  output            Json?
+  error             String?
+  createdAt         DateTime      @default(now())
+  workflowRun       WorkflowRun   @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+  workflowStep      WorkflowStep  @relation(fields: [workflowStepId], references: [id])
+}
+
+// Enums existants
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// Nouveaux modèles pour le module de conversation avancée
+
+// Enums pour le module de conversation
+enum ChatUserRole {
+  ADMIN
+  USER
+  GUEST
+}
+
+enum WorkspaceMemberRole {
+  ADMIN
+  MEMBER
+  GUEST
+}
+
+enum AgentStatus {
+  ONLINE
+  BUSY
+  AWAY
+  OFFLINE
+}
+
+enum ChatAgentType {
+  AI
+  HUMAN
+  HYBRID
+  CALLER
+}
+
+enum AgentVisibility {
+  PUBLIC
+  WORKSPACE
+  PRIVATE
+}
+
+enum ChatConversationStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+  TRANSFERRED
+}
+
+enum ChatSenderType {
+  USER
+  AGENT
+  SYSTEM
+}
+
+enum ChatContentType {
+  TEXT
+  HTML
+  MARKDOWN
+  JSON
+  VOICE
+}
+
+enum CallStatus {
+  INITIATED
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  MISSED
+  CANCELLED
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum ParticipantRole {
+  CALLER
+  RECEIVER
+  SUPERVISOR
+}
+
+enum ChatSourceType {
+  FILE
+  WEBSITE
+  DATABASE
+  API
+  NOTION
+  GOOGLE_DRIVE
+  SHAREPOINT
+  GITHUB
+  GITBOOK
+  SLACK
+  CUSTOM
+}
+
+enum SourceStatus {
+  PENDING
+  PROCESSING
+  ACTIVE
+  FAILED
+  SYNCING
+}
+
+enum PhoneProvider {
+  TWILIO
+  VONAGE
+  MESSAGEBIRD
+  CUSTOM
+}
+
+enum PhoneCapability {
+  VOICE
+  SMS
+  MMS
+  FAX
+  WHATSAPP
+}
+
+enum WebhookEvent {
+  CONVERSATION_CREATED
+  CONVERSATION_UPDATED
+  CONVERSATION_ENDED
+  MESSAGE_CREATED
+  CALL_STARTED
+  CALL_ENDED
+  AGENT_STATUS_CHANGED
+}
+
+// Modèles pour conversation avancée
+model Workspace {
+  id          String           @id @default(uuid())
+  name        String
+  slug        String           @unique
+  description String?
+  logoUrl     String?
+  ownerId     String
+  settings    Json?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  
+  // Relations
+  owner       User             @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  members     WorkspaceMember[]
+  agents      ChatAgent[]
+  conversations ChatConversation[]
+  knowledgeSources ChatKnowledgeSource[]
+  phoneNumbers ChatPhoneNumber[]
+  webhooks    ChatWebhook[]
+  secrets     ChatSecret[]
+  defaultForUsers User[]       @relation("DefaultWorkspace")
+}
+
+model WorkspaceMember {
+  id          String           @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceMemberRole @default(MEMBER)
+  invitedAt   DateTime?
+  joinedAt    DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model AgentProfile {
+  id             String      @id @default(uuid())
+  userId         String      @unique
+  status         AgentStatus @default(OFFLINE)
+  bio            String?
+  skills         String[]
+  languages      String[]
+  specialization String?
+  maxConcurrentConversations Int @default(3)
+  autoAcceptConversations Boolean @default(false)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agents         ChatAgent[]
+}
+
+model ChatAgent {
+  id              String       @id @default(uuid())
+  workspaceId     String
+  name            String
+  description     String?
+  avatarUrl       String?
+  agentType       ChatAgentType
+  isActive        Boolean      @default(true)
+  agentProfileId  String?
+  modelConfig     Json?        // Configuration de l'IA pour les agents AI
+  voiceConfig     Json?        // Configuration vocale
+  persona         String?      // Description de la personnalité/du ton
+  visibility      AgentVisibility @default(WORKSPACE)
+  metadata        Json?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentProfile    AgentProfile? @relation(fields: [agentProfileId], references: [id])
+  conversations   ChatConversation[]
+  knowledgeSources AgentKnowledgeSource[]
+  voiceCalls      VoiceCall[]
+  callCampaigns   CallCampaign[]
+}
+
+model ChatConversation {
+  id            String       @id @default(uuid())
+  workspaceId   String
+  title         String?
+  agentId       String?
+  status        ChatConversationStatus @default(ACTIVE)
+  externalId    String?      @unique // ID pour intégrations externes
+  startedAt     DateTime     @default(now())
+  endedAt       DateTime?
+  metadata      Json?
+  tags          String[]
+  
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent         ChatAgent?   @relation(fields: [agentId], references: [id])
+  messages      ConversationMessage[] @relation("ConversationMessages")
+  voiceCalls    VoiceCall[]
+}
+
+model ConversationMessage {
+  id             String       @id @default(uuid())
+  conversationId String
+  content        String
+  contentType    ChatContentType  @default(TEXT)
+  metadata       Json?
+  senderType     ChatSenderType
+  senderId       String?      // ID d'utilisateur ou d'agent IA
+  replyToId      String?      // ID du message auquel celui-ci répond
+  isDeleted      Boolean      @default(false)
+  sentAt         DateTime     @default(now())
+  
+  conversation   ChatConversation @relation("ConversationMessages", fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User?        @relation("UserConversationMessages", fields: [senderId], references: [id])
+  replyTo        ConversationMessage?     @relation("MessageReply", fields: [replyToId], references: [id])
+  replies        ConversationMessage[]    @relation("MessageReply")
+  attachments    MessageAttachment[]
+}
+
+model MessageAttachment {
+  id          String      @id @default(uuid())
+  messageId   String
+  fileName    String
+  fileType    String
+  fileSize    Int
+  storageUrl  String
+  thumbnailUrl String?
+  createdAt   DateTime    @default(now())
+  
+  message     ConversationMessage     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model VoiceCall {
+  id              String        @id @default(uuid())
+  conversationId  String?
+  agentId         String?
+  externalCallId  String?       @unique // ID d'appel externe (Twilio, etc.)
+  status          CallStatus    @default(INITIATED)
+  startedAt       DateTime      @default(now())
+  endedAt         DateTime?
+  durationSeconds Int?
+  recordingUrl    String?
+  transcriptUrl   String?
+  direction       CallDirection
+  metadata        Json?
+  
+  conversation    ChatConversation? @relation(fields: [conversationId], references: [id])
+  agent           ChatAgent?        @relation(fields: [agentId], references: [id])
+  participants    VoiceCallParticipant[]
+}
+
+model VoiceCallParticipant {
+  id          String      @id @default(uuid())
+  callId      String
+  userId      String?
+  phoneNumber String?
+  joinedAt    DateTime    @default(now())
+  leftAt      DateTime?
+  role        ParticipantRole @default(CALLER)
+  
+  call        VoiceCall   @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user        User?       @relation(fields: [userId], references: [id])
+}
+
+model CallCampaign {
+  id                 String   @id @default(uuid())
+  name               String
+  agentId            String
+  status             String   // pending, in-progress, paused, completed, cancelled
+  scheduleType       String   // immediate, scheduled
+  scheduledTime      DateTime?
+  maxConcurrentCalls Int      @default(1)
+  script             String
+  createdAt          DateTime @default(now())
+  startedAt          DateTime?
+  completedAt        DateTime?
+  totalCalls         Int
+  completedCalls     Int      @default(0)
+  successfulCalls    Int      @default(0)
+  failedCalls        Int      @default(0)
+  metadata           Json?
+  updatedAt          DateTime @updatedAt
+  agent              ChatAgent @relation(fields: [agentId], references: [id])
+  tasks              CallTask[]
+}
+
+model CallTask {
+  id           String       @id @default(uuid())
+  campaignId   String
+  phoneNumber  String
+  status       String       // pending, in-progress, completed, failed
+  callId       String?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  metadata     Json?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  campaign     CallCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+}
+
+model ChatKnowledgeSource {
+  id            String      @id @default(uuid())
+  workspaceId   String
+  name          String
+  description   String?
+  sourceType    ChatSourceType
+  config        Json
+  status        SourceStatus @default(PENDING)
+  lastSyncedAt  DateTime?
+  fileCount     Int?
+  totalTokens   Int?
+  createdById   String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  workspace     Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy     User        @relation("KnowledgeSourceCreator", fields: [createdById], references: [id])
+  agents        AgentKnowledgeSource[]
+  documents     ChatKnowledgeDocument[]
+}
+
+model AgentKnowledgeSource {
+  id                String      @id @default(uuid())
+  agentId           String
+  knowledgeSourceId String
+  priority          Int         @default(0)
+  createdAt         DateTime    @default(now())
+  
+  agent             ChatAgent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  knowledgeSource   ChatKnowledgeSource @relation(fields: [knowledgeSourceId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, knowledgeSourceId])
+}
+
+model ChatKnowledgeDocument {
+  id                String      @id @default(uuid())
+  knowledgeSourceId String
+  title             String
+  content           String
+  metadata          Json?
+  embedding         Unsupported("vector")?
+  url               String?
+  fileType          String?
+  chunkCount        Int?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  knowledgeSource   ChatKnowledgeSource @relation(fields: [knowledgeSourceId], references: [id], onDelete: Cascade)
+  chunks            ChatDocumentChunk[]
+}
+
+model ChatDocumentChunk {
+  id                String      @id @default(uuid())
+  documentId        String
+  content           String
+  metadata          Json?
+  embedding         Unsupported("vector")?
+  tokenCount        Int?
+  orderIndex        Int
+  createdAt         DateTime    @default(now())
+  
+  document          ChatKnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model ChatPhoneNumber {
+  id            String      @id @default(uuid())
+  workspaceId   String
+  ownerId       String?
+  phoneNumber   String      @unique
+  friendlyName  String?
+  provider      PhoneProvider
+  capabilities  PhoneCapability[]
+  isActive      Boolean     @default(true)
+  metadata      Json?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  workspace     Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  owner         User?       @relation(fields: [ownerId], references: [id])
+}
+
+model ChatWebhook {
+  id            String      @id @default(uuid())
+  workspaceId   String
+  createdById   String
+  name          String
+  url           String
+  secret        String?
+  description   String?
+  events        WebhookEvent[]
+  isActive      Boolean     @default(true)
+  lastTriggeredAt DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  workspace     Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy     User        @relation(fields: [createdById], references: [id])
+}
+
+model ChatSecret {
+  id            String      @id @default(uuid())
+  workspaceId   String
+  createdById   String
+  name          String
+  value         String
+  description   String?
+  expiresAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  workspace     Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy     User        @relation(fields: [createdById], references: [id])
+  
+  @@unique([workspaceId, name])
+}

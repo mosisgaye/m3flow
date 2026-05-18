@@ -1,0 +1,26 @@
+# Dockerfile.dev
+FROM node:20-alpine
+
+# Définir le répertoire de travail
+WORKDIR /app
+
+# Copier les fichiers package.json et package-lock.json
+COPY package*.json ./
+
+# Installer les dépendances de développement
+RUN npm install
+
+# Installer nodemon globalement pour le rechargement automatique
+RUN npm install -g nodemon
+
+# Copier les fichiers prisma
+COPY ./prisma ./prisma
+
+# Copier le reste des fichiers du projet
+COPY . .
+
+# Exposer le port sur lequel l'application va s'exécuter
+EXPOSE 3010
+
+# Commande pour exécuter l'application en mode développement
+CMD ["npm", "run", "start:dev"]

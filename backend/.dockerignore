@@ -1,0 +1,18 @@
+# .dockerignore
+node_modules
+npm-debug.log
+yarn-error.log
+dist
+.git
+.github
+.vscode
+.idea
+.env
+.env.*
+!.env.docker
+!.env.docker.dev
+coverage
+test-results
+*.log
+uploads/*
+!uploads/.gitkeep

@@ -1,0 +1,131 @@
+# .github/workflows/production-deploy.yml
+
+name: Production Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to deploy (tag)'
+        required: true
+
+jobs:
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    environment: production
+    
+    steps:
+      - uses: actions/checkout@v3
+        with:
+          ref: ${{ github.event.inputs.version }}
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'backend/package-lock.json'
+      
+      - name: Install dependencies
+        working-directory: ./backend
+        run: npm ci --production
+      
+      - name: Build application
+        working-directory: ./backend
+        run: npm run build
+      
+      - name: Generate Prisma Client
+        working-directory: ./backend
+        run: npx prisma generate
+      
+      - name: Install PM2
+        run: npm install -g pm2
+      
+      - name: Setup SSH key
+        uses: webfactory/ssh-agent@v0.7.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+      
+      - name: Backup database
+        env:
+          SERVER_IP: ${{ secrets.PRODUCTION_SERVER_IP }}
+          SERVER_USER: ${{ secrets.PRODUCTION_SERVER_USER }}
+          DB_NAME: ${{ secrets.PRODUCTION_DB_NAME }}
+          DB_USER: ${{ secrets.PRODUCTION_DB_USER }}
+        run: |
+          ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "PGPASSWORD='${{ secrets.PRODUCTION_DB_PASSWORD }}' pg_dump -h localhost -U $DB_USER -d $DB_NAME -F c -b -v -f /tmp/backup_$(date +%Y%m%d_%H%M%S).dump"
+      
+      - name: Deploy to production server
+        env:
+          SERVER_IP: ${{ secrets.PRODUCTION_SERVER_IP }}
+          SERVER_USER: ${{ secrets.PRODUCTION_SERVER_USER }}
+          DEPLOY_PATH: ${{ secrets.PRODUCTION_DEPLOY_PATH }}
+        run: |
+          # Create a tar archive of necessary files
+          tar czf backend-deploy.tar.gz -C backend dist/ node_modules/ package.json prisma/ .env.example
+          
+          # Create deploy directory if it doesn't exist
+          ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "mkdir -p $DEPLOY_PATH/backend"
+          
+          # Copy the archive to the server
+          scp -o StrictHostKeyChecking=no backend-deploy.tar.gz $SERVER_USER@$SERVER_IP:$DEPLOY_PATH/
+          
+          # Extract the archive
+          ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "cd $DEPLOY_PATH && tar xzf backend-deploy.tar.gz -C backend"
+          
+          # Create .env file from secrets
+          ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "cat > $DEPLOY_PATH/backend/.env << EOL
+          DATABASE_URL=${{ secrets.DATABASE_URL }}
+          JWT_SECRET=${{ secrets.JWT_SECRET }}
+          JWT_EXPIRES_IN=${{ secrets.JWT_EXPIRES_IN }}
+          JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
+          JWT_REFRESH_EXPIRES_IN=${{ secrets.JWT_REFRESH_EXPIRES_IN }}
+          API_URL=${{ secrets.API_URL }}
+          FRONTEND_URL=${{ secrets.FRONTEND_URL }}
+          ELEVENLABS_API_KEY=${{ secrets.ELEVENLABS_API_KEY }}
+          TWILIO_ACCOUNT_SID=${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN=${{ secrets.TWILIO_AUTH_TOKEN }}
+          TWILIO_PHONE_NUMBER=${{ secrets.TWILIO_PHONE_NUMBER }}
+          EOL"
+          
+          # Run migrations
+          ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "cd $DEPLOY_PATH/backend && npx prisma migrate deploy"
+          
+          # Restart the application using PM2
+          ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "cd $DEPLOY_PATH/backend && pm2 restart ecosystem.config.js --env production || pm2 start ecosystem.config.js --env production --name=backend-api"
+      
+      - name: Run smoke tests
+        env:
+          SERVER_IP: ${{ secrets.PRODUCTION_SERVER_IP }}
+          API_URL: ${{ secrets.API_URL }}
+        run: |
+          # Wait for application to start
+          sleep 10
+          
+          # Check health endpoint
+          HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" $API_URL/api/v1/health)
+          if [ "$HEALTH_STATUS" != "200" ]; then
+            echo "Health check failed with status $HEALTH_STATUS"
+            exit 1
+          fi
+      
+      - name: Notify deployment success
+        if: success()
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_CHANNEL: deployments
+          SLACK_COLOR: good
+          SLACK_MESSAGE: 'Application déployée en production avec succès :rocket: Version: ${{ github.event.inputs.version }}'
+          SLACK_TITLE: Déploiement Production
+      
+      - name: Notify deployment failure
+        if: failure()
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_CHANNEL: deployments
+          SLACK_COLOR: danger
+          SLACK_MESSAGE: 'Échec du déploiement en production :x: Version: ${{ github.event.inputs.version }}'
+          SLACK_TITLE: Échec Déploiement Production

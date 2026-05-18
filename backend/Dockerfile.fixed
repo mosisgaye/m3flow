@@ -1,0 +1,10 @@
+FROM backend-api
+
+WORKDIR /app
+
+# Copier notre script personnalisé
+COPY start-fixed.sh /app/start-fixed.sh
+RUN chmod +x /app/start-fixed.sh
+
+# Exécuter notre script au démarrage
+CMD ["/app/start-fixed.sh"]

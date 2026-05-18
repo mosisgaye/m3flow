@@ -1,0 +1,67 @@
+
+import { AdminOrganization } from '@/types/admin';
+
+export const mockOrganizations: AdminOrganization[] = [
+  {
+    id: 1,
+    name: 'TechCorp Solutions',
+    displayName: 'TechCorp',
+    domain: 'techcorp.com',
+    contactPerson: 'Sarah Martinez',
+    email: 'sarah.martinez@techcorp.com',
+    phone: '+33 1 23 45 67 89',
+    plan: 'Enterprise',
+    monthlyPrice: 599,
+    billingStatus: 'current',
+    users: { current: 45, limit: 100 },
+    conversations: { used: 2847, included: 5000 },
+    storage: { used: 15.7, allocated: 50 },
+    status: 'active',
+    region: 'eu-west-1',
+    integrations: ['SSO', 'API', 'Webhooks'],
+    customization: { colors: '#0066CC', domain: 'support.techcorp.com' },
+    createdAt: '2024-01-15',
+    lastActivity: '2 min'
+  },
+  {
+    id: 2,
+    name: 'StartupX Innovation',
+    displayName: 'StartupX',
+    domain: 'startupx.io',
+    contactPerson: 'Marc Laurent',
+    email: 'marc@startupx.io',
+    plan: 'Professional',
+    monthlyPrice: 199,
+    billingStatus: 'current',
+    users: { current: 12, limit: 25 },
+    conversations: { used: 456, included: 1000 },
+    storage: { used: 3.2, allocated: 10 },
+    status: 'active',
+    region: 'eu-west-1',
+    integrations: ['API'],
+    customization: {},
+    createdAt: '2024-03-22',
+    lastActivity: '1h'
+  },
+  {
+    id: 3,
+    name: 'BigRetail Corp',
+    displayName: 'BigRetail',
+    domain: 'bigretail.com',
+    contactPerson: 'Emma Martin',
+    email: 'emma.martin@bigretail.com',
+    plan: 'Enterprise',
+    monthlyPrice: 899,
+    billingStatus: 'trial',
+    trialEndDate: '2024-07-01',
+    users: { current: 156, limit: 200 },
+    conversations: { used: 4521, included: 10000 },
+    storage: { used: 28.9, allocated: 100 },
+    status: 'active',
+    region: 'us-east-1',
+    integrations: ['SSO', 'API', 'Webhooks', 'Custom'],
+    customization: { colors: '#CC6600', logo: 'custom-logo.png' },
+    createdAt: '2024-06-01',
+    lastActivity: '3h'
+  }
+];

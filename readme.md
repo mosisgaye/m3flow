@@ -1,0 +1,1 @@
+verifies les endpoints pour que tu te focalises sur les prototypes pour me developper une applicationc complet mais dabord exutez le backend pour vous les endpoinds et consulter bien les prototype.
